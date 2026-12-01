@@ -3084,8 +3084,11 @@
                 }
             }
             let comments = data.comments || [];
-            try{
+            try {
                 response = await makeGetRequest(url_related);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
                 // v2：御坂网络没有 /related 接口，未知路径会返回 HTML（HTTP 200），
                 //     这里解析失败只提示一次，不影响主弹幕
                 const relatedText = await response.text();
@@ -3095,12 +3098,17 @@
                     showDebugInfo('当前 API 没有 related 接口，跳过第三方弹幕源（御坂网络在服务端合并源）');
                     data = null;
                 }
-                showDebugInfo('第三方弹幕源个数：' + (data?.relateds?.length || '0'));
+                if (data?.success === false) {
+                    const detail = data.errorMessage || describeApiError(data.errorCode);
+                    throw new Error(`errorCode=${data.errorCode ?? '未知'} ${detail}`.trimEnd());
+                }
+                const relateds = Array.isArray(data?.relateds) ? data.relateds : [];
+                showDebugInfo('第三方弹幕源个数：' + relateds.length);
 
-                if (data?.relateds?.length > 0) {
+                if (relateds.length > 0) {
                     // 根据设置过滤弹幕源
                     let src = [];
-                    for (const s of data.relateds) {
+                    for (const s of relateds) {
                         if ((danmakuFilter & 1) !== 1 && !hasBili && s.url.includes('bilibili.com/bangumi')) {
                             src.push(s.url);
                         }
@@ -3123,8 +3131,8 @@
                         }),
                     );
                 }
-            }catch (error) {
-                showDebugInfo(`获取第三方弹幕失败: ${error.message}`);
+            } catch (error) {
+                showDebugInfo(`获取第三方弹幕失败: ${escapeHtml(error.message)}`);
             }
             showDebugInfo('弹幕下载成功: ' + comments.length);
             return comments;
